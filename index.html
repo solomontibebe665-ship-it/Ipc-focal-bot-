@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IPC Cleaning Supervision</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;padding:14px;font:16px/1.45 system-ui,sans-serif;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#14302c)}
+h1{font-size:19px;margin:0 0 8px}
+select,input,textarea,button{font:inherit;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #8888;background:transparent;color:inherit}
+select,input,textarea,button{width:100%;margin:4px 0}
+select option{color:#000}
+.q,details{border:1px solid #8886;border-radius:12px;padding:10px;margin:8px 0}
+.b{display:flex;gap:6px}.b button.on{background:#0b7567;color:#fff}
+.p{background:#0b7567;color:#fff}
+#rep{height:220px}
+</style></head><body>
+<h1>Daily Cleaning Supervision Audit</h1>
+<input type="date" id="date">
+<select id="dep"></select>
+<div id="qs"></div>
+<textarea id="note" placeholder="Problems found / action taken / follow-up time"></textarea>
+<p id="score"></p>
+<button class="p" id="make">Make daily report</button>
+<textarea id="rep" readonly hidden></textarea>
+<button id="copy" hidden>Copy report</button>
+<details><summary>My daily schedule</summary><div id="sch"></div></details>
+<small>Saved only on this device. Do not enter patient names.</small>
+<script>
+const $=i=>document.getElementById(i),tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand()}
+const general=['Floors clean','Surfaces clean','Dustbins emptied and cleaned','Waste segregated correctly','Cleaning materials available','Cleaner using proper PPE'];
+const deps={'Night duty handover':['Handover received','Pending work noted'],'Wards: bed making':['Beds made properly','Clean linen used','Dirty linen removed safely'],'Linen area':['Clean and dirty linen separated','Linen handled safely','Area clean','Cleaner using proper PPE']};
+['Card room','Adult OPD','Cafeteria-side toilet','Offices','TMD','Incinerator area','Laboratory','Corridor: Block 1','Corridor: Block 2','Post-natal','Other department'].forEach(d=>deps[d]=general);
+deps['Cafeteria-side toilet']=['Toilet and floor clean','No bad odour','Handwashing water and soap available','Dustbin emptied','Cleaner using proper PPE'];
+deps['Incinerator area']=['Area clean','No scattered waste or sharps','Waste stored safely','Cleaner using proper PPE'];
+deps['Final check (16:00)']=['All assigned work completed','Pending issues handed over'];
+const d=new Date(),p=n=>String(n).padStart(2,'0');
+$('date').value=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+Object.keys(deps).forEach(n=>$('dep').add(new Option(n,n)));
+let mem={};
+const key=()=>'ipc-'+$('date').value;
+function load(){try{return JSON.parse(localStorage.getItem(key()))||mem[key()]||{}}catch{return mem[key()]||{}}}
+function save(x){mem[key()]=x;try{localStorage.setItem(key(),JSON.stringify(x))}catch{}}
+function pct(a){const y=a.filter(v=>v==='Yes').length,n=a.filter(v=>v==='No').length;return y+n?Math.round(y/(y+n)*100)+'%':'-'}
+function draw(){const n=$('dep').value,r=load()[n]||{a:{},note:''};$('qs').textContent='';
+deps[n].forEach(q=>{const box=document.createElement('div');box.className='q';box.append(q);const b=document.createElement('div');b.className='b';
+['Yes','No','N/A'].forEach(v=>{const x=document.createElement('button');x.textContent=v;if(r.a[q]===v)x.className='on';x.onclick=()=>{const all=load(),c=all[n]||{a:{},note:''};c.a[q]=v;all[n]=c;save(all);draw()};b.append(x)});
+box.append(b);$('qs').append(box)});
+$('note').value=r.note;$('score').textContent='Department score: '+pct(Object.values(r.a));$('rep').hidden=$('copy').hidden=true}
+$('dep').onchange=$('date').onchange=draw;
+$('note').oninput=()=>{const all=load(),n=$('dep').value,c=all[n]||{a:{},note:''};c.note=$('note').value;all[n]=c;save(all)};
+$('make').onclick=()=>{const all=load();let t='IPC DAILY CLEANING SUPERVISION REPORT\nDate: '+$('date').value+'\n',every=[],missed=[];
+Object.keys(deps).forEach(n=>{const r=all[n],a=r?deps[n].map(q=>r.a[q]).filter(Boolean):[];
+if(!r||(!a.length&&!r.note)){missed.push(n);return}every.push(...a);
+t+='\n'+n+': '+pct(a)+' ('+a.length+'/'+deps[n].length+' items answered)';
+deps[n].forEach(q=>{if(r.a[q]==='No')t+='\n - Gap: '+q});if(r.note)t+='\n - Note: '+r.note});
+t+='\n\nOverall score: '+pct(every)+'\nNot audited: '+(missed.join(', ')||'None');
+$('rep').value=t;$('rep').hidden=$('copy').hidden=false;$('copy').textContent='Copy report'};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('rep').value);$('copy').textContent='Copied'}catch{$('rep').select();$('copy').textContent='Press and hold text to copy'}};
+['08:00 Night cleaner handover','08:15 Bed making supervision','08:45 Move to linen area','09:00 Linen, Card room, Adult OPD, toilet, offices, TMD, incinerator, lab','10:00 Corridors: Block 2, Post-natal, Block 1','10:30 Tea break','11:00 General cleaning supervision','11:30 Follow-up rounds','13:00 Lunch','14:00 Staff check and Adult OPD','14:30 Office work and next week plan','15:30 Prepare for final round','16:00 Final check'].forEach(s=>{const e=document.createElement('p');e.textContent=s;$('sch').append(e)});
+draw();
+</script></body></html>
