@@ -24,8 +24,8 @@ textarea{min-height:70px}label{font-weight:700;font-size:13px;color:var(--m)}
 .btn{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:700;background:var(--n);color:#fff;margin:5px 0;cursor:pointer}
 .btn.o{background:var(--o);color:#161616}.btn.w{background:var(--c);color:var(--n);border:1px solid var(--n)}.btn.x{background:var(--c);color:var(--r);border:1px solid var(--r)}
 .yn,.row{display:flex;gap:7px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
-.yn{margin-top:8px}.yn button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--ib);background:var(--c);font:inherit;font-weight:700;color:var(--d);cursor:pointer}
-.yn .Yes.on{background:var(--g);color:#fff}.yn .No.on{background:var(--r);color:#fff}.yn .NA.on{background:var(--m);color:#fff}
+.yn{margin-top:8px}.yn button{flex:1;padding:10px 6px;border-radius:10px;border:1px solid var(--ib);background:var(--c);font:inherit;font-weight:700;color:var(--d);cursor:pointer}
+.yn .Yes.on{background:var(--g);color:#fff}.yn .No.on{background:var(--r);color:#fff}.yn .NA.on{background:var(--m);color:#fff}.yn .Late.on{background:#a97800;color:#fff}
 .bar{height:9px;background:var(--l);border-radius:6px;overflow:hidden;margin:4px 0 8px}.bar i{display:block;height:100%}
 .tag{float:right;color:#fff;border-radius:12px;padding:2px 9px;font-size:12px;font-weight:700;margin-left:6px}
 .t{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--l)}.t input{width:22px;height:22px;margin:0;flex:none}.t span{flex:1}
@@ -66,22 +66,27 @@ const SCH=[['08:00','Receive handover from night duty cleaner'],['08:15','Superv
 const MOM=['Before touching a patient','Before a clean or aseptic procedure','After body fluid exposure','After touching a patient','After touching patient surroundings'],CAT=['Nurse','Doctor','Cleaner','Lab staff','Other'];
 const SITE=['None suspected','Surgical site infection','Urinary tract (CAUTI)','Bloodstream (CLABSI)','Pneumonia (VAP)','Neonatal sepsis','Other'];
 const HQ=['Fever above 38 °C or new signs of infection','Symptoms started 48 hours or more after admission','Surgery in the last 30 days','Invasive device in place (catheter, line, ventilator)','Device in place for more than 2 days','Culture or lab test sent','Antibiotics started for the new infection','Isolation precautions applied','Hand hygiene observed during care'];
+const ST=['Present','Late','Absent','Leave'],STC={Present:'Yes',Late:'Late',Absent:'No',Leave:'NA'};
 const KEY='ipc2';let db={};
 try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
-function init(){db.fac=db.fac||'Bushulo MNCH Specialty Center';db.au=(db.au||[]).filter(x=>!x.d);db.ac=(db.ac||[]).filter(x=>!x.d);db.list=db.list||[...DEPS];db.tick=db.tick||{};db.draft=db.draft||{};db.aud=db.aud||'';db.wk=db.wk||{};db.lv=db.lv||{ann:16,sick:30,list:[]};db.hh=db.hh||[];db.hai=db.hai||[]}
+function init(){db.fac=db.fac||'Bushulo MNCH Specialty Center';db.au=(db.au||[]).filter(x=>!x.d);db.ac=(db.ac||[]).filter(x=>!x.d);db.list=db.list||[...DEPS];db.tick=db.tick||{};db.draft=db.draft||{};db.aud=db.aud||'';db.wk=db.wk||{};db.lv=db.lv||{ann:16,sick:30,list:[]};db.hh=db.hh||[];db.hai=db.hai||[];db.cl=db.cl||[];db.att=db.att||{};db.seen=db.seen||{}}
 init();
 let warned=0;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{if(!warned++)alertT('Storage is unavailable. Records will be lost on closing.')}};
 let tt;function alertT(m){const e=$('toast');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3000)}
 const newI=()=>({date:today(),ward:db.list[0],code:'',age:'Adult',sex:'Female',site:SITE[1],dev:'None',adm:'',on:'',a:{},out:'Under treatment',note:''});
-const S={tab:'home',dep:null,date:today(),per:1,end:today(),wk:today(),h:{date:today(),dep:db.list[0],cat:CAT[0],mo:0},i:newI(),cf:null};
+const S={tab:'home',dep:null,date:today(),per:1,end:today(),wk:today(),ad:today(),h:{date:today(),dep:db.list[0],cat:CAT[0],mo:0},i:newI(),cf:null};
+const slot=()=>new Date().getHours()<12?'am':'pm';
 const items=d=>SPECIAL[d]||G;
 const rec=(d,dt)=>db.au.filter(a=>a.dep===d&&a.date===dt&&a.lvl==='Daily').sort((a,b)=>b.ts-a.ts)[0];
 const late=x=>x.st!=='Verified'&&x.st!=='Completed'&&x.dl&&x.dl<today();
 const opts=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
 const okc=l=>l.filter(x=>x.r!=='Missed').length,rt=l=>l.length?Math.round(okc(l)/l.length*100)+'%':'–';
 function confirmx(m,f){S.cf=f;$('cm').textContent=m;$('cf').style.display='flex'}
-function home(){const t=today(),r=db.list.map(d=>rec(d,t)).filter(Boolean),open=db.ac.filter(x=>x.st!=='Verified'),tk=db.tick[t]||[],f=addD(t,-29),h=db.hh.filter(x=>x.date>=f);
-return `<div class=g><div class=s>Audited today<b>${r.length}/${db.list.length}</b></div><div class=s>Today’s score<b style="color:${col(avg(r.map(a=>a.sc)))}">${pc(avg(r.map(a=>a.sc)))}</b></div><div class=s>Open gaps<b>${open.length}</b></div><div class=s>Overdue<b style="color:var(--r)">${db.ac.filter(late).length}</b></div><div class=s>Hand hygiene (30 days)<b>${rt(h)}</b></div><div class=s>HAI cases (30 days)<b>${db.hai.filter(x=>x.date>=f).length}</b></div></div>
+const attl=(d,k,v)=>db.cl.filter(c=>((db.att[d]||{})[c]||{})[k]===v);
+const here=(d,k)=>attl(d,k,'Present').length+attl(d,k,'Late').length;
+function home(){const t=today(),r=db.list.map(d=>rec(d,t)).filter(Boolean),open=db.ac.filter(x=>x.st!=='Verified'),tk=db.tick[t]||[],f=addD(t,-29),h=db.hh.filter(x=>x.date>=f),sl=slot();
+return `<div class=c style="border-left:6px solid var(--o)"><b>${sl==='am'?'Morning':'Afternoon'} report is ready</b><button class="btn o" onclick="S.end=today();S.per='${sl}';go('report')">Open and copy report</button></div>
+<div class=g><div class=s>Cleaners present<b>${here(t,sl)}/${db.cl.length}</b></div><div class=s>Audited today<b>${r.length}/${db.list.length}</b></div><div class=s>Today’s score<b style="color:${col(avg(r.map(a=>a.sc)))}">${pc(avg(r.map(a=>a.sc)))}</b></div><div class=s>Open gaps<b>${open.length}</b></div><div class=s>Overdue<b style="color:var(--r)">${db.ac.filter(late).length}</b></div><div class=s>Hand hygiene (30 days)<b>${rt(h)}</b></div><div class=s>HAI cases (30 days)<b>${db.hai.filter(x=>x.date>=f).length}</b></div></div>
 <button class="btn o" onclick="go('audit')">Start department audit</button>
 <h2>Today’s schedule (${tk.length}/${SCH.length})</h2><div class=c>${SCH.map((s,i)=>`<label class="t ${tk.includes(i)?'ok':''}"><input type=checkbox ${tk.includes(i)?'checked':''} onchange="tick(${i})"><span><b>${s[0]}</b> ${s[1]}</span></label>`).join('')}</div>`}
 function tick(i){const t=today(),a=db.tick[t]||[];db.tick[t]=a.includes(i)?a.filter(x=>x!==i):[...a,i];save();draw()}
@@ -90,7 +95,7 @@ function draft(){const r=rec(S.dep,S.date);return db.draft[dkey()]||(r?{a:{...r.
 function set(k,v){const d=draft();d[k]=v;db.draft[dkey()]=d;save()}
 function audit(){if(!S.dep)return `<label>Audit date</label><input type=date value="${S.date}" max="${today()}" onchange="S.date=this.value||today();draw()"><div class=dg>${db.list.map((d,i)=>{const r=rec(d,S.date);return `<button class="c dep" style="border-color:${r?col(r.sc):'var(--l)'}" onclick="openD(${i})">${esc(d)}<small>${r?'✔ '+pc(r.sc):db.draft[S.date+'|'+d]?'Draft':'Not audited'}</small></button>`}).join('')}</div>`;
 const d=draft(),it=items(S.dep),n=it.filter(q=>d.a[q]).length;
-return `<button class="btn w" onclick="S.dep=null;draw()">← All departments</button><h2>${esc(S.dep)} • ${S.date}</h2><div class=row><div><label>Supervisor</label><input value="${esc(d.aud)}" oninput="set('aud',this.value)" placeholder="Your name"></div><div><label>Cleaner on duty</label><input value="${esc(d.cl)}" oninput="set('cl',this.value)" placeholder="Cleaner name"></div></div>
+return `<button class="btn w" onclick="S.dep=null;draw()">← All departments</button><h2>${esc(S.dep)} • ${S.date}</h2><div class=row><div><label>Supervisor</label><input value="${esc(d.aud)}" oninput="set('aud',this.value)" placeholder="Your name"></div><div><label>Cleaner on duty</label><input list=cln value="${esc(d.cl)}" oninput="set('cl',this.value)" placeholder="Cleaner name"><datalist id=cln>${db.cl.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div></div>
 <b>${n}/${it.length} answered</b><div class=bar><i style="width:${n/it.length*100}%;background:var(--o)"></i></div>
 <div class=g3>${it.map((q,i)=>`<div class=c>${esc(q)}<div class=yn>${['Yes','No','N/A'].map(v=>`<button class="${v.replace('/','')} ${d.a[q]===v?'on':''}" onclick="ans(${i},'${v}')">${v}</button>`).join('')}</div></div>`).join('')}</div>
 <label>Problems observed</label><textarea oninput="set('note',this.value)">${esc(d.note)}</textarea><label>Action to be taken</label><textarea oninput="set('act',this.value)">${esc(d.act)}</textarea><div class=row><div><label>Responsible person</label><input value="${esc(d.resp)}" oninput="set('resp',this.value)"></div><div><label>Follow-up date</label><input type=date value="${d.dl||''}" onchange="set('dl',this.value)"></div></div><button class="btn o" onclick="saveAud()">Save audit</button><small>Do not enter patient names.</small>`}
@@ -104,6 +109,16 @@ db.au=db.au.filter(a=>a.id!==id).concat(r);
 db.ac=db.ac.filter(x=>x.src!==id||x.st!=='Not Started'||no.includes(x.prob));
 no.forEach(q=>{let x=db.ac.find(c=>c.src===id&&c.prob===q);if(!x){x={id:uid(),src:id,prob:q,dep:S.dep,date:S.date,st:'Not Started'};db.ac.push(x)}else if(x.st!=='Not Started')x.st='In Progress';x.act=d.act||'Correct and re-check';x.resp=d.resp;x.dl=d.dl;x.pr=/soap|water|sharps|handwashing/i.test(q)?'Critical':'Medium'});
 db.aud=r.aud;delete db.draft[dkey()];S.dep=null;save();draw();scrollTo(0,0);alertT('Saved: '+r.dep+' '+pc(sc))}
+function attv(){const d=S.ad,A=db.att[d]||{},n=db.cl.length;
+return `<label>Date</label><input type=date value="${d}" max="${today()}" onchange="S.ad=this.value||today();draw()">
+<div class=g><div class=s>Morning present<b>${here(d,'am')}/${n}</b></div><div class=s>Afternoon present<b>${here(d,'pm')}/${n}</b></div><div class=s>Absent (morning)<b style="color:var(--r)">${attl(d,'am','Absent').length}</b></div></div>
+<details class=c ${n?'':'open'}><summary>Cleaners (${n})</summary><label>Paste names, one per line</label><textarea id=cn placeholder="Name 1&#10;Name 2&#10;Name 3"></textarea><button class=btn onclick="addCl()">Add names</button>${db.cl.map((c,i)=>`<div class="t row"><span>${esc(c)}</span><button class="btn x" style="flex:0 0 90px;padding:6px" onclick="delCl(${i})">Remove</button></div>`).join('')}</details>
+<div class=row><button class="btn w" onclick="allP('am')">All present: morning</button><button class="btn w" onclick="allP('pm')">All present: afternoon</button></div>
+<div class=g3>${db.cl.map((c,i)=>`<div class=c><b>${esc(c)}</b>${['am','pm'].map(k=>`<div><small>${k==='am'?'Morning':'Afternoon'}</small><div class=yn>${ST.map(v=>`<button class="${STC[v]} ${(A[c]||{})[k]===v?'on':''}" onclick="mark(${i},'${k}','${v}')">${v}</button>`).join('')}</div></div>`).join('')}</div>`).join('')||'<div class=c>Add the cleaner names above to start.</div>'}</div>`}
+function mark(i,k,v){const c=db.cl[i],A=(db.att[S.ad]=db.att[S.ad]||{}),o=(A[c]=A[c]||{});o[k]=o[k]===v?'':v;save();draw()}
+function allP(k){const A=(db.att[S.ad]=db.att[S.ad]||{});db.cl.forEach(c=>{(A[c]=A[c]||{})[k]='Present'});save();draw()}
+function addCl(){const a=$('cn').value.split('\n').map(s=>s.trim()).filter((s,i,r)=>s&&!db.cl.includes(s)&&r.indexOf(s)===i);if(!a.length)return alertT('Enter new names');db.cl.push(...a);save();draw();alertT(a.length+' cleaner(s) added')}
+function delCl(i){confirmx('Remove '+db.cl[i]+'? Past attendance stays.',()=>{db.cl.splice(i,1);save();draw()})}
 function work(){const m=mon(S.wk),w=db.wk[m]||{},D=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 return `<div class="wk c"><button class="btn w" onclick="S.wk=addD('${m}',-7);draw()">← Prev</button><b>Week of ${m}</b><button class="btn w" onclick="S.wk=addD('${m}',7);draw()">Next →</button></div>
 <div class=row><button class=btn onclick="loadSch('${m}')">Load default daily schedule</button><button class="btn w" onclick="copyWk('${m}')">Copy last week</button></div>
@@ -152,7 +167,15 @@ t+='\n\nHAND HYGIENE: '+(hl.length?rt(hl)+' ('+hl.length+' observations)':'No ob
 t+='\n\nOPEN GAPS (all dates)';const op=g.filter(x=>x.st!=='Verified');op.forEach(x=>t+='\n• '+x.dep+': '+x.prob+' ['+x.st+', due '+(x.dl||'–')+']');if(!op.length)t+='\nNone.';
 if(S.per==1){const m=db.list.filter(n=>!names.includes(n));t+='\n\nNOT AUDITED: '+(m.join(', ')||'None')}
 return t+'\n\nPrepared by: '+(db.aud||'________')+'\nSignature: ________'}
-function report(){return `<div class=np><div class=row>${[[1,'Daily'],[7,'Weekly'],[30,'Monthly']].map(([n,l])=>`<button class="btn ${S.per==n?'':'w'}" onclick="S.per=${n};draw()">${l}</button>`).join('')}</div><label>Report ending date</label><input type=date value="${S.end}" onchange="S.end=this.value||today();draw()"></div><div class=c><pre id=rt>${esc(text())}</pre></div><button class="btn o np" onclick="copy($('rt').textContent)">Copy report</button>`}
+function plan(d){const l=(db.wk[mon(d)]||{})[(new Date(d+'T00:00:00').getDay()+6)%7];if(l&&l.length)return l;const k=db.tick[d]||[];return SCH.map((s,i)=>({h:s[0],t:s[1],x:k.includes(i)?1:0}))}
+function attTxt(d,k){const n=db.cl.length;if(!n)return 'No cleaners registered.';const un=db.cl.filter(c=>!((db.att[d]||{})[c]||{})[k]);let t='Present: '+here(d,k)+'/'+n;
+[['Late','Late'],['Absent','Absent'],['Leave','On leave']].forEach(([v,l])=>{const a=attl(d,k,v);if(a.length)t+='\n'+l+': '+a.join(', ')});if(un.length)t+='\nNot marked: '+un.join(', ');return t}
+const openG=()=>db.ac.filter(x=>x.st!=='Verified').map(x=>'• '+x.dep+': '+x.prob+(late(x)?' [OVERDUE]':'')).join('\n');
+function amText(){const d=S.end;return db.fac+'\nMORNING REPORT\nDate: '+d+'\n\nCLEANER ATTENDANCE (morning)\n'+attTxt(d,'am')+'\n\nPLAN FOR TODAY\n'+plan(d).map(x=>'• '+x.h+' '+x.t).join('\n')+'\n\nOPEN GAPS TO FOLLOW UP\n'+(openG()||'None')+'\n\nPrepared by: '+(db.aud||'________')}
+function pmText(){const d=S.end,a=db.au.filter(x=>x.date===d&&x.sc!=null),pl=plan(d),hl=db.hh.filter(x=>x.date===d),hc=db.hai.filter(x=>x.date===d),nm=db.list.filter(n=>!a.some(x=>x.dep===n));
+return db.fac+'\nAFTERNOON REPORT\nDate: '+d+'\n\nCLEANER ATTENDANCE (afternoon)\n'+attTxt(d,'pm')+'\n\nAUDITS TODAY: '+a.length+'/'+db.list.length+'   Overall: '+pc(avg(a.map(x=>x.sc)))+'\n'+(a.map(x=>'• '+x.dep+': '+pc(x.sc)+(x.gaps.length?' (gaps: '+x.gaps.join('; ')+')':'')).join('\n')||'No audits today.')+'\n\nNOT AUDITED: '+(nm.join(', ')||'None')+'\n\nSCHEDULE: '+pl.filter(x=>x.x).length+'/'+pl.length+' tasks done\nHAND HYGIENE: '+(hl.length?rt(hl)+' ('+hl.length+' observations)':'No observations')+'\nHAI CASES: '+hc.length+'\n\nOPEN GAPS:\n'+(openG()||'None')+'\n\nPrepared by: '+(db.aud||'________')+'\nSignature: ________'}
+const txt=()=>S.per==='am'?amText():S.per==='pm'?pmText():text();
+function report(){return `<div class=np><div class=row>${[['am','Morning'],['pm','Afternoon'],[1,'Daily'],[7,'Weekly'],[30,'Monthly']].map(([n,l])=>`<button class="btn ${S.per==n?'':'w'}" onclick="S.per='${n}';draw()">${l}</button>`).join('')}</div><label>Report date</label><input type=date value="${S.end}" onchange="S.end=this.value||today();draw()"></div><div class=c><pre id=rt>${esc(txt())}</pre></div><button class="btn o np" onclick="copy($('rt').textContent)">Copy report</button>`}
 async function copy(t){try{await navigator.clipboard.writeText(t);alertT('Copied. Paste it in Telegram or Word.')}catch{alertT('Press and hold the text to copy')}}
 function setup(){return `<div class=c><label>Facility name</label><input value="${esc(db.fac)}" onchange="db.fac=this.value.trim()||db.fac;save();draw()"><label>Supervisor name</label><input value="${esc(db.aud)}" onchange="db.aud=this.value.trim();save()"></div>
 <details class=c><summary>Departments (${db.list.length})</summary><input id=nd placeholder="New department"><button class=btn onclick="addDep()">Add</button>${db.list.map((d,i)=>`<div class="t row"><span>${esc(d)}</span><button class="btn x" style="flex:0 0 90px;padding:6px" onclick="delDep(${i})">Remove</button></div>`).join('')}</details>
@@ -161,10 +184,11 @@ function setup(){return `<div class=c><label>Facility name</label><input value="
 function addDep(){const n=$('nd').value.trim();if(!n||db.list.includes(n))return alertT('Enter a new name');db.list.push(n);save();draw()}
 function delDep(i){confirmx('Remove '+db.list[i]+'? Saved records stay.',()=>{db.list.splice(i,1);save();draw()})}
 function restore(){let o;try{o=JSON.parse($('bk').value)}catch{return alertT('Invalid backup text')}if(!o||!Array.isArray(o.au)||!Array.isArray(o.ac))return alertT('This is not a backup of this app');confirmx('Replace all current records?',()=>{db=o;init();save();draw();alertT('Restored')})}
-const T={home:['🏠','Home','Today at a glance'],audit:['✅','Audit','Daily cleaner supervision'],work:['🗓️','Workplace','Weekly schedule dashboard'],leave:['🌴','Leave','Annual and sick leave'],hh:['🧼','Hand Hygiene','WHO 5 moments compliance'],hai:['🦠','HAI','Hospital-acquired infection data'],gaps:['⚠️','Gaps','Follow-up of problems'],report:['📄','Report','Ready to share'],setup:['⚙️','Settings','Facility and departments']};
-const PG={home,audit,work,leave,hh:hhv,hai,gaps,report,setup};
+const T={home:['🏠','Home','Today at a glance'],audit:['✅','Audit','Daily cleaner supervision'],att:['🧑‍🤝‍🧑','Attendance','Cleaner attendance'],work:['🗓️','Workplace','Weekly schedule dashboard'],leave:['🌴','Leave','Annual and sick leave'],hh:['🧼','Hand Hygiene','WHO 5 moments compliance'],hai:['🦠','HAI','Hospital-acquired infection data'],gaps:['⚠️','Gaps','Follow-up of problems'],report:['📄','Report','Morning, afternoon and periodic reports'],setup:['⚙️','Settings','Facility and departments']};
+const PG={home,audit,att:attv,work,leave,hh:hhv,hai,gaps,report,setup};
 function draw(){const y=scrollY;$('fac').textContent=db.fac;$('ttl').textContent=S.tab==='home'?'IPC Cleaning Supervision':T[S.tab][1];$('sub').textContent=T[S.tab][2]+' • '+new Date().toDateString();
 $('app').innerHTML=PG[S.tab]();$('nav').innerHTML=Object.entries(T).map(([k,v])=>`<button class="${k===S.tab?'on':''}" onclick="go('${k}')"><span>${v[0]}</span>${v[1]}</button>`).join('');scrollTo(0,y)}
-function go(t){if(t===S.tab&&t==='audit')S.dep=null;if(t==='audit'&&S.tab!=='audit')S.date=today();if(t==='report'&&S.tab!=='report')S.end=today();S.tab=t;draw();scrollTo(0,0)}
+function go(t){if(t===S.tab&&t==='audit')S.dep=null;if(t==='audit'&&S.tab!=='audit')S.date=today();if(t==='report'&&S.tab!=='report')S.end=today();if(t==='att'&&S.tab!=='att')S.ad=today();S.tab=t;draw();scrollTo(0,0)}
+{const k=today()+slot();if(!db.seen[k]){db.seen[k]=1;save();S.tab='report';S.per=slot();setTimeout(()=>alertT((slot()==='am'?'Morning':'Afternoon')+' report is ready to copy'),400)}}
 draw();
 </script></body></html>
